@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Riverside Museum Project — Geotechnical Engineering Game</title>
+  <meta name="description" content="An interactive story-driven geotechnical engineering exercise covering In Situ Stresses and Stresses in a Soil Mass." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>" />
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; }
+    body { background: #0a0e17; }
+    #root { min-height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel" data-type="module">
+    const { useState, useEffect, useRef } = React;
+
+// ─── STORY & MISSIONS ───────────────────────────────────────
+const STORY = {
+  title: "The Riverside Museum Project",
+  subtitle: "A Geotechnical Engineering Adventure",
+  prologue: "You've just joined GeoTech Consulting as a junior engineer.\nYour boss hands you a major project:\n\nDesign the foundation for a new museum on the banks of the Tamsui River in Taipei.\n\nThe site is right next to the river — the water table is high, and the soil profile is complex.\n\nYou'll need to start from the site investigation, work through every geotechnical challenge, and make sure this building can be safely built on this ground.",
+  characters: {
+    boss: { name: "Director Lin", emoji: "👩‍💼", role: "Your Boss" },
+    you: { name: "You", emoji: "🧑‍🔬", role: "Junior Engineer" },
+    senior: { name: "Engr. Chen", emoji: "👨‍🏫", role: "Senior Engineer" },
+  }
+};
+
+const MISSIONS = [
+  {
+    id: "m1",
+    chapter: 9,
+    title: "Chapter 1: Know Your Site",
+    subtitle: "Effective Stress Investigation",
+    icon: "🔍",
+    difficulty: 1,
+    storyBefore: [
+      { who: "boss", text: "Welcome to the team! We've landed a big project — a riverside museum." },
+      { who: "boss", text: "The borehole report is in. The top 6m is dry sand, below that is 13m of saturated sand. The water table is at 6m depth." },
+      { who: "boss", text: "Before we design anything, we need to understand the stress state underground. Can you calculate the stresses at points A, B, and C?" },
+      { who: "you", text: "On it! I'll start with Terzaghi's effective stress principle." },
+    ],
+    storyAfter: [
+      { who: "you", text: "Report's done! The effective stress at point C is about 221.7 kPa." },
+      { who: "boss", text: "Good work. That number is critical — next, we need to excavate a basement. The groundwater is going to be an issue." },
+    ],
+    designLesson: "🎓 Design Concept: The very first step of any geotechnical design is understanding \"effective stress.\"\n\nEffective stress controls the strength and deformation of soil — it's the foundation of geotechnical engineering.\n\nσ' = σ − u  (Effective Stress = Total Stress − Pore Water Pressure)\n\nWithout this, no foundation design, slope stability analysis, or retaining wall design can begin.",
+    layers: [
+      { name: "Dry Sand", h: 6, gamma: 16.5, color: "#d4a574", pattern: "sand", saturated: false },
+      { name: "Sat. Sand", h: 13, gamma: 19.25, color: "#8da4bf", pattern: "sat", saturated: true },
+    ],
+    gwt: 6,
+    points: [
+      { label: "A", depth: 0, desc: "Ground Surface" },
+      { label: "B", depth: 6, desc: "Water Table" },
+      { label: "C", depth: 19, desc: "Bottom" },
+    ],
+    steps: [
+      { title: "Step 1 | Total stress at A: σ_A", hint: "Point A is at the surface. There's no soil above it.", formula: "σ_A = 0 (at surface)", field: "sA", answer: 0, unit: "kPa" },
+      { title: "Step 2 | Total stress at B: σ_B", hint: "Point B is 6m deep, all dry sand above.\nσ_B = 6 × 16.5 = ?", formula: "σ_B = H_dry × γ_dry", field: "sB", answer: 99, unit: "kPa" },
+      { title: "Step 3 | Pore water pressure at B: u_B", hint: "Point B is exactly at the water table level.", formula: "u_B = 0 (at water table)", field: "uB", answer: 0, unit: "kPa" },
+      { title: "Step 4 | Effective stress at B: σ'_B", hint: "σ'_B = σ_B − u_B = 99 − 0", formula: "σ' = σ − u", field: "sPB", answer: 99, unit: "kPa" },
+      { title: "Step 5 | Total stress at C: σ_C", hint: "σ_C = dry sand + saturated sand\n= 6 × 16.5 + 13 × 19.25", formula: "σ_C = H₁γ₁ + H₂γ₂", field: "sC", answer: 349.25, unit: "kPa" },
+      { title: "Step 6 | Pore water pressure at C: u_C", hint: "Point C is 13m below the water table.\nu_C = 9.81 × 13", formula: "u_C = γ_w × h_w", field: "uC", answer: 127.53, unit: "kPa" },
+      { title: "Step 7 | Effective stress at C: σ'_C", hint: "σ'_C = 349.25 − 127.53", formula: "σ'_C = σ_C − u_C", field: "sPC", answer: 221.72, unit: "kPa" },
+    ],
+  },
+  {
+    id: "m2",
+    chapter: 9,
+    title: "Chapter 2: Excavation Crisis",
+    subtitle: "The Threat of Upward Seepage",
+    icon: "⬆️",
+    difficulty: 2,
+    storyBefore: [
+      { who: "boss", text: "The museum needs an underground exhibition hall. We're planning to excavate 2m deep." },
+      { who: "senior", text: "Watch out! This site is near the river. During excavation, groundwater will seep upward from below." },
+      { who: "senior", text: "I measured an upward seepage head difference of h = 1.5m on site. Water stands 0.7m above the soil surface. Soil layer is 2m thick, γ_sat = 19.5 kN/m³." },
+      { who: "boss", text: "Seepage reduces effective stress! Calculate the stress state at the bottom — we need to know if it's safe." },
+    ],
+    storyAfter: [
+      { who: "you", text: "The results are in — because of upward seepage, the effective stress at the bottom is only about 4.7 kPa… that's really low!" },
+      { who: "senior", text: "Exactly. If seepage gets any stronger, effective stress drops to zero…" },
+      { who: "boss", text: "We need to find the critical hydraulic gradient — how close are we to boiling?" },
+    ],
+    designLesson: "🎓 Design Concept: Upward seepage is one of the biggest enemies of excavation engineering!\n\nIt reduces effective stress, weakening the soil.\n\nWhen designing excavation depth, engineers must account for seepage:\nσ' = z(γ' − iγ_w)\n\nWhen σ' → 0, the soil behaves like a liquid — this is called \"boiling\" or \"quick condition.\"\n\nThis is why deep excavations near rivers always require dewatering systems or cutoff walls.",
+    layers: [
+      { name: "Water", h: 0.7, gamma: 9.81, color: "#60a5fa80", pattern: "water", saturated: false },
+      { name: "Sat. Sand", h: 2, gamma: 19.5, color: "#a0937d", pattern: "sat", saturated: true },
+    ],
+    gwt: 0,
+    seepage: { direction: "up", h: 1.5, H2: 2 },
+    points: [
+      { label: "A", depth: 0.7, desc: "Top of soil" },
+      { label: "B", depth: 2.7, desc: "Bottom of soil" },
+    ],
+    steps: [
+      { title: "Step 1 | Hydraulic gradient i", hint: "i = head difference / soil thickness\n= 1.5 / 2", formula: "i = h / H₂", field: "i", answer: 0.75, unit: "" },
+      { title: "Step 2 | Total stress at B: σ_B", hint: "σ_B = water + soil\n= 0.7 × 9.81 + 2 × 19.5", formula: "σ_B = H₁γ_w + H₂γ_sat", field: "sB", answer: 45.867, unit: "kPa" },
+      { title: "Step 3 | Pore pressure at B: u_B", hint: "Upward seepage → pore pressure increases!\nu_B = (0.7 + 2 + 1.5) × 9.81", formula: "u_B = (H₁+H₂+h)γ_w", field: "uB", answer: 41.202, unit: "kPa" },
+      { title: "Step 4 | Effective stress at B: σ'_B", hint: "σ'_B = σ_B − u_B\n= 45.87 − 41.20", formula: "σ'_B = σ_B − u_B", field: "sPB", answer: 4.665, unit: "kPa" },
+      { title: "Step 5 | Verify with seepage formula", hint: "γ' = 19.5 − 9.81 = 9.69\nσ'_B = 2 × (9.69 − 0.75×9.81)", formula: "σ'_B = H₂(γ'−iγ_w)", field: "verify", answer: 4.665, unit: "kPa" },
+    ],
+  },
+  {
+    id: "m3",
+    chapter: 9,
+    title: "Chapter 3: Boiling Alert",
+    subtitle: "Critical Hydraulic Gradient",
+    icon: "⚠️",
+    difficulty: 2,
+    storyBefore: [
+      { who: "senior", text: "Last time we found that the effective stress is only 4.7 kPa — way too dangerous." },
+      { who: "boss", text: "The site sand has Gs = 2.67, void ratio e = 0.52.\nWe need to know: what's the maximum hydraulic gradient the soil can handle?" },
+      { who: "senior", text: "In other words, we need the \"critical hydraulic gradient i_cr\" — if we exceed this, the soil will liquefy and boiling occurs!" },
+      { who: "you", text: "Got it! I'll verify with two different formulas." },
+    ],
+    storyAfter: [
+      { who: "you", text: "The critical hydraulic gradient i_cr ≈ 1.10. Our field value is i = 0.75, so the factor of safety is about 1.46." },
+      { who: "boss", text: "A factor of safety of only 1.46? In practice, we usually require FS > 2. We need retaining measures!" },
+      { who: "senior", text: "Right. Next, we need to design sheet piles and check against heaving failure." },
+    ],
+    designLesson: "🎓 Design Concept: The \"critical hydraulic gradient\" is the life-or-death threshold for excavation safety!\n\ni_cr = γ'/γ_w = (Gs−1)/(1+e)\n\nEngineers use the Factor of Safety: FS = i_cr / i_actual\nTypically, FS ≥ 1.5 to 2.0 is required for safety.\n\nThis is why deep excavations near rivers always need proper earth retention and dewatering systems.",
+    layers: [
+      { name: "Sat. Sand", h: 3, gamma: 19.0, color: "#c9b896", pattern: "sat", saturated: true },
+    ],
+    gwt: 0,
+    points: [],
+    steps: [
+      { title: "Step 1 | Calculate γ_sat", hint: "γ_sat = (Gs+e)/(1+e) × γ_w\n= (2.67+0.52)/(1+0.52) × 9.81", formula: "γ_sat = (Gs+e)/(1+e) × γ_w", field: "gSat", answer: 20.58, unit: "kN/m³" },
+      { title: "Step 2 | Buoyant unit weight γ'", hint: "γ' = γ_sat − γ_w\n= 20.58 − 9.81", formula: "γ' = γ_sat − γ_w", field: "gP", answer: 10.77, unit: "kN/m³" },
+      { title: "Step 3 | Critical gradient i_cr (Method 1)", hint: "i_cr = γ' / γ_w\n= 10.77 / 9.81", formula: "i_cr = γ' / γ_w", field: "icr1", answer: 1.098, unit: "" },
+      { title: "Step 4 | Verify i_cr (Method 2)", hint: "i_cr = (Gs−1)/(1+e)\n= (2.67−1)/(1+0.52) = 1.67/1.52", formula: "i_cr = (Gs−1)/(1+e)", field: "icr2", answer: 1.098, unit: "" },
+      { title: "Step 5 | Factor of Safety", hint: "FS = i_cr / i_actual\n= 1.098 / 0.75", formula: "FS = i_cr / i", field: "FS", answer: 1.464, unit: "" },
+    ],
+  },
+  {
+    id: "m4",
+    chapter: 9,
+    title: "Chapter 4: The Sheet Pile Defense",
+    subtitle: "Heaving Safety Check",
+    icon: "🏗️",
+    difficulty: 3,
+    storyBefore: [
+      { who: "boss", text: "It's decided — we'll use sheet piles for earth retention. Pile depth D = 6m, upstream head H₁ = 10m, downstream H₂ = 1.5m." },
+      { who: "senior", text: "Once the sheet piles are in, water will flow around the bottom. We need to check if the downstream side will experience \"heaving failure.\"" },
+      { who: "senior", text: "Heaving typically occurs within D/2 from the sheet pile. γ_sat = 17.7 kN/m³, impermeable layer depth T = 18m." },
+      { who: "you", text: "Understood! I'll use Terzaghi's heaving factor of safety formula." },
+    ],
+    storyAfter: [
+      { who: "you", text: "The factor of safety is only 1.58 — well below the required 4 to 5!" },
+      { who: "boss", text: "We need to deepen the sheet piles or add surcharge weight. This must be resolved before construction." },
+      { who: "senior", text: "Once the underground safety is confirmed, we can move on to analyzing how the building loads affect the foundation." },
+    ],
+    designLesson: "🎓 Design Concept: Sheet piles are a critical defense for deep excavations!\n\nHeaving check: FS = W'/U\n• W' = submerged weight of soil (resisting force)\n• U = seepage uplift force (driving force)\n\nIn practice, FS ≥ 4 to 5 is required.\n\nIf not safe enough, options include:\n• Deepen the sheet pile\n• Add surcharge weight\n• Reduce head difference (dewatering)\n\nThis is the core of \"design\" — not just computing numbers, but judging safety and finding improvements!",
+    layers: [
+      { name: "Water", h: 1.5, gamma: 9.81, color: "#60a5fa50", pattern: "water", saturated: false },
+      { name: "Permeable Soil", h: 6, gamma: 17.7, color: "#9a8c7a", pattern: "sat", saturated: true },
+    ],
+    gwt: 0,
+    sheetPile: true,
+    points: [],
+    steps: [
+      { title: "Step 1 | Calculate γ'", hint: "γ' = γ_sat − γ_w\n= 17.7 − 9.81", formula: "γ' = γ_sat − γ_w", field: "gP", answer: 7.89, unit: "kN/m³" },
+      { title: "Step 2 | D/T ratio", hint: "D/T = 6/18 = 1/3 ≈ 0.333", formula: "D/T = 6/18", field: "DT", answer: 0.333, unit: "" },
+      { title: "Step 3 | Look up C_o (D/T ≈ 0.33)", hint: "From Table 9.1:\nD/T = 0.3 → C_o = 0.359\nD/T = 0.4 → C_o = 0.353\nInterpolate ≈ 0.357", formula: "C_o ≈ 0.357 (from table)", field: "Co", answer: 0.357, unit: "" },
+      { title: "Step 4 | Average hydraulic gradient i_av", hint: "i_av = 0.36 × (H₁−H₂) / D\n= 0.36 × (10−1.5) / 6\n= 0.36 × 8.5 / 6", formula: "i_av = 0.36(H₁−H₂)/D", field: "iav", answer: 0.51, unit: "" },
+      { title: "Step 5 | Factor of Safety", hint: "FS = γ' / (i_av × γ_w)\n= 7.89 / (0.51 × 9.81)", formula: "FS = γ'/(i_av·γ_w)", field: "FS", answer: 1.577, unit: "" },
+    ],
+  },
+  {
+    id: "m5",
+    chapter: 10,
+    title: "Chapter 5: Foundation Design",
+    subtitle: "Mohr's Circle Stress Analysis",
+    icon: "⭕",
+    difficulty: 2,
+    storyBefore: [
+      { who: "boss", text: "The underground safety checks are done! Now it's time to design the superstructure foundation." },
+      { who: "senior", text: "Let's analyze the stress state of the foundation soil. Behind the retaining wall, I measured:\nσ_x = 120 kPa, σ_y = 300 kPa, τ_xy = 40 kPa." },
+      { who: "senior", text: "Use Mohr's circle to find the principal stresses — this determines whether the soil will fail." },
+      { who: "you", text: "Mohr's circle will help us find the most critical plane and the maximum shear stress!" },
+    ],
+    storyAfter: [
+      { who: "you", text: "σ₁ ≈ 308 kPa, σ₃ ≈ 112 kPa, maximum shear stress ≈ 98.5 kPa." },
+      { who: "senior", text: "Comparing with the soil's shear strength, we're in the safe zone for now." },
+      { who: "boss", text: "Next, we need to figure out how the museum's load spreads through the ground." },
+    ],
+    designLesson: "🎓 Design Concept: Mohr's circle isn't just an exam tool — it's how engineers determine if soil will fail!\n\n• σ₁, σ₃ → Principal stresses define the stress state\n• τ_max → Maximum shear stress; if it exceeds the soil's shear strength, failure occurs\n• Failure criteria (like Mohr-Coulomb) are literally lines drawn on Mohr's circle\n\nUsed in retaining wall design, slope stability, and foundation analysis!",
+    layers: [],
+    gwt: 0,
+    points: [],
+    isMohr: true,
+    mohrData: { sx: 120, sy: 300, txy: 40 },
+    steps: [
+      { title: "Step 1 | Center of Mohr's circle", hint: "σ_avg = (σ_x + σ_y) / 2\n= (120 + 300) / 2", formula: "σ_avg = (σ_x+σ_y)/2", field: "avg", answer: 210, unit: "kPa" },
+      { title: "Step 2 | Radius R of Mohr's circle", hint: "R = √[(σ_y−σ_x)/2]² + τ²\n= √[90² + 40²]\n= √(8100+1600)", formula: "R = √[(Δσ/2)²+τ²]", field: "R", answer: 98.49, unit: "kPa" },
+      { title: "Step 3 | Major principal stress σ₁", hint: "σ₁ = σ_avg + R\n= 210 + 98.49", formula: "σ₁ = σ_avg + R", field: "s1", answer: 308.49, unit: "kPa" },
+      { title: "Step 4 | Minor principal stress σ₃", hint: "σ₃ = σ_avg − R\n= 210 − 98.49", formula: "σ₃ = σ_avg − R", field: "s3", answer: 111.51, unit: "kPa" },
+      { title: "Step 5 | Maximum shear stress τ_max", hint: "τ_max = R = (σ₁−σ₃)/2", formula: "τ_max = R", field: "tMax", answer: 98.49, unit: "kPa" },
+    ],
+  },
+  {
+    id: "m6",
+    chapter: 10,
+    title: "Chapter 6: Load Transfer",
+    subtitle: "Boussinesq Point Load",
+    icon: "🏛️",
+    difficulty: 2,
+    storyBefore: [
+      { who: "boss", text: "The museum columns will transmit loads to the foundation. One main column carries P = 200 kN." },
+      { who: "senior", text: "We need to check the additional stress at depth z = 4m, horizontal distance r = 3m from the column." },
+      { who: "senior", text: "There's an underground utility pipe at that location — we have to make sure the extra stress won't damage it." },
+      { who: "you", text: "I'll use Boussinesq's point load formula!" },
+    ],
+    storyAfter: [
+      { who: "you", text: "At z=4m, r=3m, the additional stress is only 1.96 kPa — minimal impact on the pipe!" },
+      { who: "senior", text: "Good. But the museum foundation is rectangular — we still need to analyze the rectangular load distribution." },
+    ],
+    designLesson: "🎓 Design Concept: Boussinesq's theory explains how loads spread through the ground!\n\nKey ideas:\n• Stress decreases with depth (pressure bulb effect)\n• Stress decreases with horizontal distance\n• The influence factor I₁ depends only on the r/z ratio\n\nPractical uses:\n• Check impact on underground utilities and neighboring buildings\n• Estimate foundation settlement\n• Determine required depth for site investigation boreholes",
+    layers: [
+      { name: "Soil", h: 10, gamma: 18, color: "#9a8c7a", pattern: "soil", saturated: false },
+    ],
+    gwt: 10,
+    points: [{ label: "A", depth: 4, desc: "Pipe location (r=3m)" }],
+    hasPointLoad: true,
+    steps: [
+      { title: "Step 1 | Calculate r/z", hint: "r/z = 3/4 = 0.75", formula: "r/z = r ÷ z", field: "rz", answer: 0.75, unit: "" },
+      { title: "Step 2 | Influence factor I₁", hint: "I₁ = (3/2π) / [(r/z)²+1]^(5/2)\n= 0.4775 / [0.75²+1]^2.5\n= 0.4775 / [1.5625]^2.5\n= 0.4775 / 3.052", formula: "I₁ = (3/2π)/[(r/z)²+1]^2.5", field: "I1", answer: 0.1565, unit: "" },
+      { title: "Step 3 | Stress increase Δσ_z", hint: "Δσ_z = (P/z²) × I₁\n= (200/16) × 0.1565\n= 12.5 × 0.1565", formula: "Δσ_z = (P/z²)·I₁", field: "ds", answer: 1.956, unit: "kPa" },
+    ],
+  },
+  {
+    id: "m7",
+    chapter: 10,
+    title: "Chapter 7: Mission Complete",
+    subtitle: "Rectangular Foundation Analysis",
+    icon: "🏁",
+    difficulty: 3,
+    storyBefore: [
+      { who: "boss", text: "Final step! The museum foundation is a 2m × 4m rectangle with a uniform load q = 150 kPa." },
+      { who: "senior", text: "We need the stress increase below the corner at depth z = 4m." },
+      { who: "boss", text: "This result will determine the foundation settlement — if it's too much, the museum exhibits are at risk!" },
+      { who: "you", text: "I'll use the rectangular load I₃ influence factor!" },
+    ],
+    storyAfter: [
+      { who: "you", text: "The stress increase below the corner is Δσ_z ≈ 18.38 kPa." },
+      { who: "boss", text: "With the original soil self-weight stress, we can now compute the settlement." },
+      { who: "boss", text: "Excellent! All safety checks are complete. This museum can be safely built on this ground! 🎉" },
+      { who: "senior", text: "You've gone from site investigation to excavation safety to foundation design — a complete geotechnical engineering workflow. Well done!" },
+    ],
+    designLesson: "🎓 Design Concept: Rectangular foundations are the most common type!\n\nUsing the I₃ influence factor to calculate stress below the corner:\n• m = B/z, n = L/z\n• Δσ_z = q × I₃\n\n🔑 Key technique — if the point isn't at the corner:\nSplit the loaded area into rectangles that each have a corner at the point of interest, then use superposition (add/subtract)!\n\nCongratulations — you've completed the entire geotechnical design process! 🏆",
+    layers: [
+      { name: "Soil", h: 8, gamma: 18, color: "#9a8c7a", pattern: "soil", saturated: false },
+    ],
+    gwt: 8,
+    points: [{ label: "A'", depth: 4, desc: "Below corner, z=4m" }],
+    hasRectLoad: true,
+    steps: [
+      { title: "Step 1 | Calculate m = B/z", hint: "m = B/z = 2/4 = 0.5", formula: "m = B/z", field: "m", answer: 0.5, unit: "" },
+      { title: "Step 2 | Calculate n = L/z", hint: "n = L/z = 4/4 = 1.0", formula: "n = L/z", field: "n", answer: 1.0, unit: "" },
+      { title: "Step 3 | Look up or calculate I₃", hint: "m=0.5, n=1.0\nFrom Table 10.3 or Fig 10.26\nI₃ ≈ 0.1225", formula: "I₃ = f(m, n)", field: "I3", answer: 0.1225, unit: "" },
+      { title: "Step 4 | Stress increase Δσ_z", hint: "Δσ_z = q × I₃\n= 150 × 0.1225", formula: "Δσ_z = q × I₃", field: "ds", answer: 18.375, unit: "kPa" },
+    ],
+  },
+];
+
+// ─── DIALOGUE BUBBLE ────────────────────────────────────────
+function Dialogue({ lines, onDone }) {
+  const [idx, setIdx] = useState(0);
+  const line = lines[idx];
+  const chars = STORY.characters;
+  const c = chars[line.who] || chars.you;
+  const isLast = idx >= lines.length - 1;
+
+  return (
+    <div style={{ animation: "fadeSlide 0.35s ease" }}>
+      <div style={{
+        background: "#151a28", borderRadius: 16, padding: "18px 20px", marginBottom: 12,
+        border: "1px solid #1e3050", position: "relative",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+          <div style={{
+            width: 36, height: 36, borderRadius: 10, background: "#1e293b",
+            display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22
+          }}>{c.emoji}</div>
+          <div>
+            <div style={{ color: "#e2e8f0", fontWeight: 700, fontSize: 14 }}>{c.name}</div>
+            <div style={{ color: "#475569", fontSize: 11 }}>{c.role}</div>
+          </div>
+        </div>
+        <div style={{ color: "#cbd5e1", fontSize: 15, lineHeight: 1.7, whiteSpace: "pre-line" }}>
+          {line.text}
+        </div>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 4 }}>
+          {lines.map((_, i) => (
+            <div key={i} style={{ width: 8, height: 8, borderRadius: 4, background: i <= idx ? "#f59e0b" : "#1e293b", transition: "background 0.3s" }} />
+          ))}
+        </div>
+        <button
+          onClick={() => isLast ? onDone() : setIdx(i => i + 1)}
+          style={{
+            padding: "10px 24px", background: isLast ? "linear-gradient(135deg,#22c55e,#16a34a)" : "#1a1f2e",
+            color: "#fff", border: isLast ? "none" : "1px solid #334155",
+            borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer"
+          }}
+        >
+          {isLast ? "Start Solving! →" : "Continue →"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── SOIL PROFILE CANVAS ────────────────────────────────────
+function SoilCanvas({ mission, stepIdx }) {
+  const canvasRef = useRef(null);
+  const layers = mission.layers;
+  const totalH = layers.reduce((s, l) => s + l.h, 0) || 1;
+
+  useEffect(() => {
+    const c = canvasRef.current;
+    if (!c || !layers.length) return;
+    const ctx = c.getContext("2d");
+    const W = c.width = c.offsetWidth * 2;
+    const H = c.height = c.offsetHeight * 2;
+    ctx.scale(2, 2);
+    const w = W / 2, h = H / 2;
+    ctx.clearRect(0, 0, w, h);
+
+    const m = { top: 36, bottom: 16, left: 48, right: 16 };
+    const pw = w - m.left - m.right;
+    const ph = h - m.top - m.bottom;
+    const ys = ph / totalH;
+
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, m.top);
+    skyGrad.addColorStop(0, "#1e3a5f");
+    skyGrad.addColorStop(1, "#0f1a2e");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, m.top);
+
+    let yOff = m.top;
+    layers.forEach((l) => {
+      const lh = l.h * ys;
+      ctx.fillStyle = l.color || "#8a7a5a";
+      ctx.fillRect(m.left, yOff, pw, lh);
+      if (l.pattern !== "water") {
+        for (let n = 0; n < (lh * pw) / 250; n++) {
+          ctx.fillStyle = l.saturated ? "#5a7a9a40" : "#00000020";
+          ctx.beginPath();
+          ctx.arc(m.left + Math.random() * pw, yOff + Math.random() * lh, 1 + Math.random(), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (l.saturated || l.pattern === "sat" || l.pattern === "water") {
+        ctx.fillStyle = "#60a5fa25";
+        for (let n = 0; n < (lh * pw) / 400; n++) {
+          ctx.beginPath();
+          ctx.arc(m.left + Math.random() * pw, yOff + Math.random() * lh, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.strokeStyle = "#ffffff20";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(m.left, yOff + lh); ctx.lineTo(m.left + pw, yOff + lh); ctx.stroke();
+      ctx.fillStyle = "#ffffffcc";
+      ctx.font = "bold 9px 'Inter', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(l.name, m.left + pw / 2, yOff + lh / 2 + 2);
+      ctx.fillStyle = "#ffffff80";
+      ctx.font = "8px 'Inter', sans-serif";
+      ctx.fillText(`γ=${l.gamma}`, m.left + pw / 2, yOff + lh / 2 + 14);
+      ctx.fillStyle = "#ffffff90";
+      ctx.font = "8px monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(`${l.h}m`, m.left - 5, yOff + lh / 2 + 3);
+      yOff += lh;
+    });
+
+    if (mission.gwt < totalH && mission.gwt >= 0) {
+      const gy = m.top + mission.gwt * ys;
+      ctx.strokeStyle = "#3b82f6";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath(); ctx.moveTo(m.left, gy); ctx.lineTo(m.left + pw, gy); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#3b82f6";
+      ctx.font = "bold 8px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("▼ GWT", m.left + pw + 2, gy + 3);
+    }
+
+    if (mission.seepage) {
+      const dir = mission.seepage.direction;
+      ctx.fillStyle = "#f87171";
+      ctx.strokeStyle = "#f87171";
+      ctx.lineWidth = 1.5;
+      for (let n = 0; n < 4; n++) {
+        const x = m.left + pw * 0.2 + n * pw * 0.2;
+        const y1 = dir === "up" ? m.top + ph - 8 : m.top + 8;
+        const y2 = dir === "up" ? m.top + 12 : m.top + ph - 12;
+        ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke();
+        const ay = dir === "up" ? -5 : 5;
+        ctx.beginPath(); ctx.moveTo(x, y2); ctx.lineTo(x - 3, y2 + ay); ctx.lineTo(x + 3, y2 + ay); ctx.fill();
+      }
+    }
+
+    if (mission.sheetPile) {
+      const spx = m.left + pw * 0.55;
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(spx - 2, m.top - 10, 4, ph + 10);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "bold 8px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("Sheet Pile", spx + 6, m.top + 10);
+    }
+
+    if (mission.hasPointLoad) {
+      const px = m.left + pw * 0.4;
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.moveTo(px, 6); ctx.lineTo(px - 6, 16); ctx.lineTo(px - 2, 16);
+      ctx.lineTo(px - 2, m.top); ctx.lineTo(px + 2, m.top); ctx.lineTo(px + 2, 16);
+      ctx.lineTo(px + 6, 16); ctx.fill();
+      ctx.fillStyle = "#fca5a5";
+      ctx.font = "bold 9px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("P=200kN", px, m.top + 14);
+    }
+
+    if (mission.hasRectLoad) {
+      const rx = m.left + pw * 0.2;
+      const rw = pw * 0.5;
+      ctx.fillStyle = "#f59e0b40";
+      ctx.fillRect(rx, m.top - 14, rw, 14);
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(rx, m.top - 14, rw, 14);
+      for (let ax = rx + 8; ax < rx + rw; ax += 12) {
+        ctx.beginPath(); ctx.moveTo(ax, m.top - 12); ctx.lineTo(ax, m.top); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax, m.top); ctx.lineTo(ax - 2, m.top - 4); ctx.lineTo(ax + 2, m.top - 4); ctx.fill();
+      }
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "bold 8px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("q=150 kPa", rx + rw / 2, m.top - 18);
+    }
+
+    mission.points.forEach(p => {
+      const py = m.top + Math.min(p.depth, totalH) * ys;
+      const px = m.left + pw * 0.35;
+      ctx.fillStyle = "#fbbf24";
+      ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fbbf2480";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`${p.label} ${p.desc}`, px + 12, py + 4);
+    });
+
+    ctx.strokeStyle = "#4ade80";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(m.left, m.top); ctx.lineTo(m.left + pw, m.top); ctx.stroke();
+  }, [mission, stepIdx, layers, totalH]);
+
+  if (!layers.length) return null;
+  return <canvas ref={canvasRef} style={{ width: "100%", height: 240, borderRadius: 14 }} />;
+}
+
+// ─── MOHR'S CIRCLE CANVAS ───────────────────────────────────
+function MohrCanvas({ stepIdx, data }) {
+  const canvasRef = useRef(null);
+  const { sx, sy, txy } = data;
+  const avg = (sx + sy) / 2;
+  const R = Math.sqrt(((sy - sx) / 2) ** 2 + txy ** 2);
+  const s1 = avg + R, s3 = avg - R;
+
+  useEffect(() => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    const W = c.width = c.offsetWidth * 2;
+    const H = c.height = c.offsetHeight * 2;
+    ctx.scale(2, 2);
+    const w = W / 2, h = H / 2;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#0c1120";
+    ctx.fillRect(0, 0, w, h);
+
+    const maxV = s1 * 1.25;
+    const sc = (w / 2 - 35) / maxV;
+    const cx = w / 2 + 15, cy = h / 2;
+
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 0.5;
+    for (let v = 0; v <= maxV; v += 50) {
+      ctx.beginPath(); ctx.moveTo(cx + v * sc, 5); ctx.lineTo(cx + v * sc, h - 5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - v * sc, 5); ctx.lineTo(cx - v * sc, h - 5); ctx.stroke();
+    }
+
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(10, cy); ctx.lineTo(w - 5, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, 5); ctx.lineTo(cx, h - 5); ctx.stroke();
+    ctx.fillStyle = "#64748b";
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("σ (kPa)", w - 25, cy - 5);
+    ctx.fillText("τ", cx + 10, 14);
+
+    if (stepIdx >= 1) {
+      const rPx = R * sc;
+      ctx.strokeStyle = "#3b82f660";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, rPx, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#3b82f610";
+      ctx.beginPath(); ctx.arc(cx, cy, rPx, 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (stepIdx >= 0) {
+      ctx.fillStyle = "#a78bfa";
+      ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "bold 9px monospace";
+      ctx.fillText(`(${avg},0)`, cx, cy + 13);
+    }
+
+    const rpx = cx + (sx - avg) * sc, rpy = cy - txy * sc;
+    const mpx = cx + (sy - avg) * sc, mpy = cy + txy * sc;
+    ctx.fillStyle = "#4ade80";
+    ctx.beginPath(); ctx.arc(rpx, rpy, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "8px monospace";
+    ctx.fillText(`(${sx},${txy})`, rpx, rpy - 8);
+    ctx.fillStyle = "#f87171";
+    ctx.beginPath(); ctx.arc(mpx, mpy, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillText(`(${sy},-${txy})`, mpx, mpy + 12);
+
+    if (stepIdx >= 2) {
+      ctx.fillStyle = "#fbbf24";
+      ctx.beginPath(); ctx.arc(cx + R * sc, cy, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "bold 9px monospace";
+      ctx.fillText(`σ₁≈${Math.round(s1)}`, cx + R * sc, cy - 10);
+    }
+    if (stepIdx >= 3) {
+      ctx.fillStyle = "#22d3ee";
+      ctx.beginPath(); ctx.arc(cx - R * sc, cy, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "bold 9px monospace";
+      ctx.fillText(`σ₃≈${Math.round(s3)}`, cx - R * sc, cy - 10);
+    }
+    if (stepIdx >= 4) {
+      ctx.fillStyle = "#f472b6";
+      ctx.beginPath(); ctx.arc(cx, cy - R * sc, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "bold 9px monospace";
+      ctx.fillText(`τmax≈${Math.round(R)}`, cx + 8, cy - R * sc);
+    }
+  }, [stepIdx, sx, sy, txy, avg, R, s1, s3]);
+
+  return <canvas ref={canvasRef} style={{ width: "100%", height: 220, borderRadius: 14 }} />;
+}
+
+// ─── MISSION PLAYER ─────────────────────────────────────────
+function MissionPlayer({ mission, onComplete }) {
+  const [phase, setPhase] = useState("story_before");
+  const [step, setStep] = useState(0);
+  const [input, setInput] = useState("");
+  const [fb, setFb] = useState(null);
+  const [showHint, setShowHint] = useState(false);
+  const [tries, setTries] = useState(0);
+  const [totalTries, setTotalTries] = useState(0);
+  const inputRef = useRef(null);
+
+  const cur = mission.steps[step];
+
+  useEffect(() => {
+    setInput(""); setFb(null); setShowHint(false); setTries(0);
+    setTimeout(() => inputRef.current?.focus(), 200);
+  }, [step]);
+
+  const submit = () => {
+    const v = parseFloat(input);
+    if (isNaN(v)) { setFb({ ok: false, msg: "Please enter a number!" }); return; }
+    setTotalTries(t => t + 1);
+    // ±5% tolerance (special case: if answer is 0, accept within 0.5)
+    const tol = cur.answer === 0 ? 0.5 : Math.abs(cur.answer) * 0.05;
+    if (Math.abs(v - cur.answer) <= tol) {
+      setFb({ ok: true, msg: `✅ Correct! ${cur.answer.toFixed(cur.answer < 10 ? 3 : 1)} ${cur.unit}` });
+      setTimeout(() => {
+        if (step + 1 < mission.steps.length) setStep(s => s + 1);
+        else setPhase("story_after");
+      }, 1000);
+    } else {
+      const newTries = tries + 1;
+      setTries(newTries);
+      if (newTries >= 100) {
+        setFb({ ok: false, msg: `💡 The answer is ${cur.answer.toFixed(2)} ${cur.unit}. No worries — review the solution and keep going!` });
+        setTimeout(() => {
+          if (step + 1 < mission.steps.length) setStep(s => s + 1);
+          else setPhase("story_after");
+        }, 2500);
+      } else if (newTries >= 3) {
+        setShowHint(true);
+        setFb({ ok: false, msg: `❌ Not quite (attempt ${newTries}/100). Check the hint below!` });
+      } else {
+        setFb({ ok: false, msg: `❌ Try again! (${newTries}/100) 💪` });
+      }
+    }
+  };
+
+  if (phase === "story_before") {
+    return <Dialogue lines={mission.storyBefore} onDone={() => setPhase("solving")} />;
+  }
+  if (phase === "story_after") {
+    return <Dialogue lines={mission.storyAfter} onDone={() => setPhase("lesson")} />;
+  }
+  if (phase === "lesson") {
+    return (
+      <div style={{ animation: "fadeSlide 0.35s ease" }}>
+        <div style={{
+          background: "linear-gradient(135deg, #1a1f2e, #0f1a2e)", borderRadius: 16, padding: 24,
+          border: "1px solid #f59e0b30", marginBottom: 16
+        }}>
+          <div style={{ color: "#cbd5e1", fontSize: 14, lineHeight: 1.9, whiteSpace: "pre-line" }}>
+            {mission.designLesson}
+          </div>
+        </div>
+        <button onClick={onComplete} style={{
+          width: "100%", padding: "14px", background: "linear-gradient(135deg,#f59e0b,#ea580c)",
+          color: "#fff", border: "none", borderRadius: 12, fontSize: 16, fontWeight: 700, cursor: "pointer"
+        }}>
+          Mission Complete! Back to Map 🗺️
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ animation: "fadeSlide 0.35s ease" }}>
+      <div style={{ display: "flex", gap: 3, marginBottom: 14 }}>
+        {mission.steps.map((_, i) => (
+          <div key={i} style={{
+            flex: 1, height: 5, borderRadius: 3,
+            background: i < step ? "#22c55e" : i === step ? "#f59e0b" : "#1e293b",
+            transition: "background 0.4s"
+          }} />
+        ))}
+      </div>
+
+      {mission.layers.length > 0 && <div style={{ marginBottom: 14 }}><SoilCanvas mission={mission} stepIdx={step} /></div>}
+      {mission.isMohr && <div style={{ marginBottom: 14 }}><MohrCanvas stepIdx={step} data={mission.mohrData} /></div>}
+
+      <div style={{
+        background: "#151a28", borderRadius: 16, padding: 20, marginBottom: 14,
+        border: "1.5px solid #f59e0b30"
+      }}>
+        <div style={{ color: "#f59e0b", fontWeight: 700, fontSize: 15, marginBottom: 10 }}>
+          📝 {cur.title}
+        </div>
+        <div style={{
+          background: "#0c1120", borderRadius: 10, padding: "10px 14px", marginBottom: 12,
+          fontFamily: "'JetBrains Mono', monospace", fontSize: 14, color: "#7dd3fc", border: "1px solid #1e3a5f"
+        }}>
+          {cur.formula}
+        </div>
+
+        {showHint && (
+          <div style={{
+            background: "#22c55e08", border: "1px solid #22c55e25", borderRadius: 10,
+            padding: "10px 14px", marginBottom: 12, whiteSpace: "pre-line"
+          }}>
+            <div style={{ color: "#4ade80", fontSize: 11, fontWeight: 700, marginBottom: 4 }}>💡 Hint</div>
+            <div style={{ color: "#86efac", fontSize: 13, lineHeight: 1.7 }}>{cur.hint}</div>
+          </div>
+        )}
+
+        <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+          <div style={{ flex: 1, position: "relative" }}>
+            <input
+              ref={inputRef}
+              type="number" step="any" value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && submit()}
+              placeholder="Your answer…"
+              style={{
+                width: "100%", padding: "12px 50px 12px 14px", background: "#0c1120",
+                border: fb ? `2px solid ${fb.ok ? "#22c55e" : "#ef4444"}` : "2px solid #1e293b",
+                borderRadius: 10, color: "#e2e8f0", fontSize: 16, outline: "none",
+                fontFamily: "'JetBrains Mono', monospace", transition: "border 0.3s"
+              }}
+            />
+            {cur.unit && <span style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", color: "#64748b", fontSize: 12 }}>{cur.unit}</span>}
+          </div>
+          <button onClick={submit} style={{
+            padding: "12px 20px", background: "linear-gradient(135deg,#22c55e,#16a34a)",
+            color: "#fff", border: "none", borderRadius: 10, fontSize: 15, fontWeight: 700, cursor: "pointer"
+          }}>Submit</button>
+        </div>
+
+        {!showHint && <button onClick={() => setShowHint(true)} style={{
+          background: "none", border: "1px dashed #334155", borderRadius: 8,
+          padding: "7px 16px", color: "#64748b", cursor: "pointer", fontSize: 12, width: "100%"
+        }}>💡 Need a hint</button>}
+
+        {fb && (
+          <div style={{
+            marginTop: 10, padding: "10px 14px", borderRadius: 10,
+            background: fb.ok ? "#22c55e12" : "#ef444412",
+            border: `1px solid ${fb.ok ? "#22c55e30" : "#ef444430"}`,
+            color: fb.ok ? "#86efac" : "#fca5a5", fontSize: 14, fontWeight: 600,
+          }}>{fb.msg}</div>
+        )}
+      </div>
+
+      {step > 0 && (
+        <div style={{ background: "#0c1120", borderRadius: 12, padding: 12, border: "1px solid #1e293b" }}>
+          <div style={{ color: "#475569", fontSize: 11, fontWeight: 700, marginBottom: 6, letterSpacing: 1 }}>✅ COMPLETED</div>
+          {mission.steps.slice(0, step).map((s, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 12, color: "#64748b" }}>
+              <span>{s.title.split("|")[1]}</span>
+              <span style={{ color: "#4ade80", fontFamily: "monospace" }}>{s.answer < 10 ? s.answer.toFixed(3) : s.answer.toFixed(1)} {s.unit}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── MAIN APP ───────────────────────────────────────────────
+function App() {
+  const [active, setActive] = useState(null);
+  const [done, setDone] = useState(new Set());
+  const [showPrologue, setShowPrologue] = useState(true);
+
+  if (showPrologue && !active) {
+    return (
+      <Shell>
+        <div style={{ textAlign: "center", padding: "30px 20px", animation: "fadeSlide 0.5s ease" }}>
+          <div style={{ fontSize: 56, marginBottom: 12, animation: "float 3s ease infinite" }}>🏛️</div>
+          <h1 style={{
+            fontSize: 26, fontWeight: 800, margin: "0 0 6px",
+            fontFamily: "'Playfair Display', serif",
+            background: "linear-gradient(135deg,#60a5fa,#fbbf24)",
+            WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent"
+          }}>{STORY.title}</h1>
+          <p style={{ color: "#64748b", fontSize: 13, margin: "0 0 20px" }}>{STORY.subtitle}</p>
+          <div style={{
+            background: "#151a28", borderRadius: 16, padding: "20px 24px", textAlign: "left",
+            border: "1px solid #1e3050", marginBottom: 24
+          }}>
+            <div style={{ color: "#cbd5e1", fontSize: 14, lineHeight: 1.8, whiteSpace: "pre-line" }}>{STORY.prologue}</div>
+          </div>
+          <div style={{ display: "flex", justifyContent: "center", gap: 16, marginBottom: 24 }}>
+            {Object.values(STORY.characters).map(c => (
+              <div key={c.name} style={{ textAlign: "center" }}>
+                <div style={{ width: 48, height: 48, borderRadius: 14, background: "#1a1f2e", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, margin: "0 auto 6px", border: "1px solid #334155" }}>{c.emoji}</div>
+                <div style={{ color: "#e2e8f0", fontSize: 12, fontWeight: 700 }}>{c.name}</div>
+                <div style={{ color: "#475569", fontSize: 10 }}>{c.role}</div>
+              </div>
+            ))}
+          </div>
+          <button onClick={() => setShowPrologue(false)} style={{
+            padding: "14px 48px", background: "linear-gradient(135deg,#3b82f6,#8b5cf6)",
+            color: "#fff", border: "none", borderRadius: 12, fontSize: 16, fontWeight: 700, cursor: "pointer",
+            boxShadow: "0 4px 24px #3b82f640"
+          }}>Accept the Mission 🚀</button>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (active) {
+    return (
+      <Shell>
+        <div style={{ padding: "12px 0" }}>
+          <button onClick={() => setActive(null)} style={{
+            background: "#1a1f2e", border: "1px solid #334155", borderRadius: 10,
+            padding: "7px 14px", color: "#94a3b8", cursor: "pointer", fontSize: 13, marginBottom: 14, display: "flex", alignItems: "center", gap: 6
+          }}>← Mission Map</button>
+          <MissionPlayer mission={active} onComplete={() => { setDone(s => new Set([...s, active.id])); setActive(null); }} />
+        </div>
+      </Shell>
+    );
+  }
+
+  const nextUnlocked = MISSIONS.findIndex(m => !done.has(m.id));
+  return (
+    <Shell>
+      <div style={{ padding: "16px 0 8px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+          <span style={{ color: "#64748b", fontSize: 12 }}>Project Progress</span>
+          <span style={{ color: "#fbbf24", fontSize: 12, fontWeight: 700 }}>{done.size}/{MISSIONS.length}</span>
+        </div>
+        <div style={{ height: 6, background: "#1e293b", borderRadius: 3 }}>
+          <div style={{ height: "100%", background: "linear-gradient(90deg,#3b82f6,#22c55e)", borderRadius: 3, width: `${(done.size / MISSIONS.length) * 100}%`, transition: "width 0.5s" }} />
+        </div>
+      </div>
+
+      <div style={{ position: "relative", paddingLeft: 28, marginTop: 16 }}>
+        <div style={{ position: "absolute", left: 13, top: 0, bottom: 0, width: 2, background: "#1e293b" }} />
+
+        {MISSIONS.map((m, i) => {
+          const isDone = done.has(m.id);
+          const isNext = i === nextUnlocked;
+          const locked = i > nextUnlocked && nextUnlocked >= 0;
+
+          return (
+            <div key={m.id} style={{ position: "relative", marginBottom: 12 }}>
+              <div style={{
+                position: "absolute", left: -22, top: 18, width: 20, height: 20, borderRadius: 10,
+                background: isDone ? "#22c55e" : isNext ? "#f59e0b" : "#1e293b",
+                border: `2px solid ${isDone ? "#22c55e" : isNext ? "#f59e0b" : "#334155"}`,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: isDone ? 11 : 10, color: "#fff", zIndex: 1
+              }}>
+                {isDone ? "✓" : i + 1}
+              </div>
+
+              <div
+                onClick={() => !locked && setActive(m)}
+                style={{
+                  background: locked ? "#0c1120" : isDone ? "#22c55e08" : isNext ? "#1a1f2e" : "#151a28",
+                  border: `1.5px solid ${isDone ? "#22c55e30" : isNext ? "#f59e0b40" : "#1e293b"}`,
+                  borderRadius: 14, padding: "14px 16px",
+                  cursor: locked ? "default" : "pointer",
+                  opacity: locked ? 0.45 : 1,
+                  transition: "all 0.2s ease",
+                  display: "flex", alignItems: "center", gap: 14
+                }}
+                onMouseEnter={e => { if (!locked) e.currentTarget.style.borderColor = "#f59e0b"; }}
+                onMouseLeave={e => { if (!locked) e.currentTarget.style.borderColor = isDone ? "#22c55e30" : isNext ? "#f59e0b40" : "#1e293b"; }}
+              >
+                <div style={{ fontSize: 26, flexShrink: 0 }}>{isDone ? "✅" : locked ? "🔒" : m.icon}</div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ color: locked ? "#475569" : "#e2e8f0", fontSize: 14, fontWeight: 700, marginBottom: 2 }}>{m.title}</div>
+                  <div style={{ color: locked ? "#334155" : "#64748b", fontSize: 12 }}>{m.subtitle}</div>
+                  <div style={{ display: "flex", gap: 3, marginTop: 5 }}>
+                    <span style={{ fontSize: 10, color: m.chapter === 9 ? "#3b82f6" : "#f97316", background: m.chapter === 9 ? "#3b82f615" : "#f9731615", padding: "2px 6px", borderRadius: 4, fontWeight: 600 }}>Ch{m.chapter}</span>
+                    <span style={{ fontSize: 10, color: "#64748b", background: "#1e293b", padding: "2px 6px", borderRadius: 4 }}>{m.steps.length} steps</span>
+                  </div>
+                </div>
+                {isNext && <div style={{ color: "#f59e0b", fontSize: 10, fontWeight: 700, padding: "4px 8px", background: "#f59e0b15", borderRadius: 6 }}>NEXT</div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {done.size === MISSIONS.length && (
+        <div style={{ textAlign: "center", padding: "32px 20px", animation: "fadeSlide 0.5s ease" }}>
+          <div style={{ fontSize: 56, marginBottom: 12 }}>🏆</div>
+          <h2 style={{ color: "#fbbf24", fontFamily: "'Playfair Display', serif", fontSize: 24, margin: "0 0 8px" }}>
+            Museum Complete!
+          </h2>
+          <p style={{ color: "#94a3b8", fontSize: 14, lineHeight: 1.7 }}>
+            Congratulations! You've completed the full workflow — from site investigation to foundation design.<br />
+            The Riverside Museum can now be safely built! 🏛️
+          </p>
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+function Shell({ children }) {
+  return (
+    <div style={{ minHeight: "100vh", background: "#0a0e17", fontFamily: "'Inter', -apple-system, sans-serif", color: "#e2e8f0" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;600;700;800&display=swap');
+        * { box-sizing: border-box; }
+        @keyframes fadeSlide { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+        @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+        input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+      `}</style>
+      <div style={{
+        background: "linear-gradient(180deg,#0f1420,#0a0e17)", borderBottom: "1px solid #1e293b",
+        padding: "14px 20px", display: "flex", alignItems: "center", gap: 10, position: "sticky", top: 0, zIndex: 50
+      }}>
+        <div style={{ width: 34, height: 34, borderRadius: 10, background: "linear-gradient(135deg,#3b82f6,#f59e0b)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>🏛️</div>
+        <div>
+          <div style={{ fontSize: 15, fontWeight: 800, color: "#e2e8f0", fontFamily: "'Playfair Display', serif" }}>The Riverside Museum Project</div>
+          <div style={{ fontSize: 10, color: "#475569" }}>Interactive Geotechnical Engineering • Ch9 & Ch10</div>
+        </div>
+      </div>
+      <div style={{ maxWidth: 560, margin: "0 auto", padding: "0 16px 60px" }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(React.createElement(App));
+  </script>
+</body>
+</html>
